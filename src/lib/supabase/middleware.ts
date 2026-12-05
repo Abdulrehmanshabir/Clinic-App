@@ -8,6 +8,19 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
+  const pathname = request.nextUrl.pathname;
+
+  // Skip Supabase auth checks on static/API paths before creating client
+  const isAuthPage = pathname.startsWith("/login");
+  const isStaticAsset =
+    pathname.startsWith("/_next") ||
+    pathname.startsWith("/api") ||
+    pathname.startsWith("/favicon.ico");
+
+  if (isStaticAsset) {
+    return response;
+  }
+
   // Handle environment when keys are not yet configured during build/local initialization
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -45,19 +58,6 @@ export async function updateSession(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
-  const pathname = request.nextUrl.pathname;
-
-  // Public paths
-  const isAuthPage = pathname.startsWith("/login");
-  const isStaticAsset =
-    pathname.startsWith("/_next") ||
-    pathname.startsWith("/api") ||
-    pathname.startsWith("/favicon.ico");
-
-  if (isStaticAsset) {
-    return response;
-  }
 
   if (!user && !isAuthPage && pathname !== "/") {
     const redirectUrl = new URL("/login", request.url);

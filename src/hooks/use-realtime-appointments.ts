@@ -20,6 +20,10 @@ interface UseRealtimeAppointmentsProps {
   onBreakBell?: () => void;
 }
 
+const REALTIME_DEBOUNCE_MS = 500;
+const FALLBACK_POLL_INTERVAL_MS = 30000;
+const VISIBILITY_REFRESH_STALE_MS = 30000;
+
 export function useRealtimeAppointments({
   clinicDate,
   onUpdate,
@@ -51,6 +55,45 @@ export function useRealtimeAppointments({
 
   useEffect(() => {
     const supabase = createClient();
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let fallbackPollTimer: ReturnType<typeof setInterval> | null = null;
+    let isSubscribed = false;
+    let lastHiddenAt: number | null = null;
+
+    const scheduleUpdate = () => {
+      if (debounceTimer) {
+        clearTimeout(debounceTimer);
+      }
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        onUpdateRef.current?.();
+      }, REALTIME_DEBOUNCE_MS);
+    };
+
+    const stopFallbackPolling = () => {
+      if (fallbackPollTimer) {
+        clearInterval(fallbackPollTimer);
+        fallbackPollTimer = null;
+      }
+    };
+
+    // Only poll when Realtime WebSocket is disconnected and the tab is visible
+    const startFallbackPolling = () => {
+      if (fallbackPollTimer || isSubscribed) return;
+      fallbackPollTimer = setInterval(() => {
+        if (isSubscribed) {
+          stopFallbackPolling();
+          return;
+        }
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+          return;
+        }
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          return;
+        }
+        onUpdateRef.current?.();
+      }, FALLBACK_POLL_INTERVAL_MS);
+    };
 
     // Subscribe to changes in appointments table for the target date
     const appointmentChannel = supabase
@@ -71,7 +114,7 @@ export function useRealtimeAppointments({
               updated_at: newRow.updated_at,
             });
           }
-          onUpdateRef.current?.();
+          scheduleUpdate();
         }
       )
       .on(
@@ -82,7 +125,7 @@ export function useRealtimeAppointments({
           table: "tokens",
         },
         () => {
-          onUpdateRef.current?.();
+          scheduleUpdate();
         }
       )
       .on(
@@ -93,7 +136,7 @@ export function useRealtimeAppointments({
           table: "consultations",
         },
         () => {
-          onUpdateRef.current?.();
+          scheduleUpdate();
         }
       )
       .on(
@@ -104,14 +147,14 @@ export function useRealtimeAppointments({
           table: "clinic_days",
         },
         () => {
-          onUpdateRef.current?.();
+          scheduleUpdate();
         }
       )
       .on("broadcast", { event: "status_change" }, ({ payload }) => {
         if (payload?.appointmentId && payload?.status) {
           onStatusChangeRef.current?.(payload as RealtimeStatusPayload);
         }
-        onUpdateRef.current?.();
+        scheduleUpdate();
       })
       .on("broadcast", { event: "call_bell" }, () => {
         onCallBellRef.current?.();
@@ -119,17 +162,51 @@ export function useRealtimeAppointments({
       .on("broadcast", { event: "break_bell" }, () => {
         onBreakBellRef.current?.();
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          isSubscribed = true;
+          stopFallbackPolling();
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          isSubscribed = false;
+          startFallbackPolling();
+        }
+      });
 
     channelRef.current = appointmentChannel;
 
-    // Polling fallback (every 4s) to guarantee multi-screen sync without overloading CPU/network
-    const pollInterval = setInterval(() => {
-      onUpdateRef.current?.();
-    }, 4000);
+    // If initial WebSocket handshake doesn't finish promptly, enable fallback polling
+    const initialFallbackTimer = setTimeout(() => {
+      if (!isSubscribed) {
+        startFallbackPolling();
+      }
+    }, 10000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        lastHiddenAt = Date.now();
+        return;
+      }
+      if (lastHiddenAt && Date.now() - lastHiddenAt >= VISIBILITY_REFRESH_STALE_MS) {
+        scheduleUpdate();
+      }
+      lastHiddenAt = null;
+    };
+
+    const handleOnline = () => {
+      scheduleUpdate();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("online", handleOnline);
 
     return () => {
-      clearInterval(pollInterval);
+      clearTimeout(initialFallbackTimer);
+      if (debounceTimer) {
+        clearTimeout(debounceTimer);
+      }
+      stopFallbackPolling();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("online", handleOnline);
       channelRef.current = null;
       supabase.removeChannel(appointmentChannel);
     };
