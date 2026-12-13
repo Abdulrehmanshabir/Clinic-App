@@ -1223,11 +1223,12 @@ export function DoctorDashboardClient({
                               setSelectedAppointment(app);
                               setIsConsultationOpen(true);
                             }}
-                            className="w-9 h-9 rounded-xl bg-[#FAF7F1] text-[#8C6843] border border-[#D8C5AD] dark:bg-[#1A2234] dark:text-[#F8FAFC] dark:border-[#2D3D54] inline-flex items-center justify-center shadow-2xs cursor-pointer"
-                            title="Edit Notes"
-                            aria-label="Edit patient notes"
+                            className="px-3.5 py-1.5 rounded-xl bg-[#FAF7F1] text-[#8C6843] border border-[#D8C5AD] dark:bg-[#1A2234] dark:text-[#F8FAFC] dark:border-[#2D3D54] text-xs font-bold transition inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap cursor-pointer"
+                            title="Edit notes and procedure fee"
+                            aria-label="Edit patient notes and procedure fee"
                           >
-                            <FileEdit className="w-4 h-4" />
+                            <FileEdit className="w-3.5 h-3.5 text-[#A8835A]" />
+                            Edit
                           </button>
                         )}
                         {app.status === "no_show" && (
