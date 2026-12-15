@@ -1013,15 +1013,15 @@ export function DoctorDashboardClient({
                 filteredAppointments.map((app) => (
                   <tr
                     key={app.id}
-                    className={`hover:bg-[#F7F3EB]/50 transition-colors duration-150 ${
+                    className={`transition-colors duration-150 hover:bg-[#F7F3EB]/50 dark:hover:bg-[#23304A] ${
                       app.status === "in_consultation"
-                        ? "bg-[#FAF5FF]"
+                        ? "bg-[#FAF5FF] dark:bg-[#241A38]"
                         : app.status === "no_show"
-                        ? "bg-[#FEF2F2]/50"
+                        ? "bg-[#FEF2F2]/50 dark:bg-[#2A1A24]"
                         : isOnlineAppointment(app) && !app.token
-                        ? "bg-[#ECFDF5]/40"
+                        ? "bg-[#ECFDF5]/40 dark:bg-[#13291F]"
                         : app.appointment_type === "scheduled" && !app.token
-                        ? "bg-[#F0F9FF]/40"
+                        ? "bg-[#F0F9FF]/40 dark:bg-[#16263A]"
                         : ""
                     }`}
                   >

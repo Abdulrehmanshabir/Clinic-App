@@ -9,7 +9,7 @@ import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { DoctorBreakBanner } from "@/components/doctor/doctor-break-banner";
 import { DoctorBreakScreen } from "@/components/doctor/doctor-break-screen";
 import { VoiceInputButton } from "@/components/ui/voice-input-button";
-import { quickBookToken, bookCallAppointment, checkInCallAppointment, updateAppointmentStatus, startSession, endSession } from "@/lib/actions";
+import { quickBookToken, bookCallAppointment, checkInCallAppointment, updateAppointmentStatus, startSession, endSession, updateAppointmentPatient } from "@/lib/actions";
 import { useToast } from "@/components/ui/toast";
 import { useRealtimeAppointments } from "@/hooks/use-realtime-appointments";
 import { useRouter } from "next/navigation";
@@ -37,6 +37,7 @@ import {
   Power,
   Sun,
   Moon,
+  Pencil,
 } from "lucide-react";
 import { formatClinicTime, getClinicTimeString, isOnlineAppointment, isProcedureAppointment, sortAppointmentsForDashboard } from "@/lib/utils";
 import { SHIFT_LABELS, getAppointmentShift, getShiftTokenPrefix } from "@/lib/session";
@@ -70,6 +71,13 @@ export function OperatorDashboardClient({
   const [isCallModalOpen, setIsCallModalOpen] = useState(false);
   const [selectedAppointmentForNotes, setSelectedAppointmentForNotes] = useState<Appointment | null>(null);
   const [isNotesModalOpen, setIsNotesModalOpen] = useState(false);
+  // Correcting a wrongly-added patient (e.g. wrong name/address)
+  const [editingAppointment, setEditingAppointment] = useState<Appointment | null>(null);
+  const [isEditPatientModalOpen, setIsEditPatientModalOpen] = useState(false);
+  const [editPatientName, setEditPatientName] = useState("");
+  const [editPatientAddress, setEditPatientAddress] = useState("");
+  const [editPatientPhone, setEditPatientPhone] = useState("");
+  const [isSavingPatient, setIsSavingPatient] = useState(false);
   const [filter, setFilter] = useState<string>("all");
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [viewedNoteStamps, setViewedNoteStamps] = useState<Record<string, string>>({});
@@ -719,6 +727,71 @@ export function OperatorDashboardClient({
     }
   };
 
+  // 6. Correct a wrongly-added patient (fix name/address/phone on the spot)
+  const openEditPatient = (app: Appointment) => {
+    setEditingAppointment(app);
+    setEditPatientName(app.patient?.full_name || "");
+    setEditPatientAddress(app.patient?.address || "");
+    const phone = app.patient?.phone || "";
+    // Hide auto-generated placeholder phone numbers so the operator can type the real one
+    setEditPatientPhone(phone.startsWith("+92-") ? "" : phone);
+    setIsEditPatientModalOpen(true);
+  };
+
+  const closeEditPatient = () => {
+    if (isSavingPatient) return;
+    setIsEditPatientModalOpen(false);
+    setEditingAppointment(null);
+  };
+
+  const handleSavePatientEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAppointment) return;
+
+    if (!editPatientName.trim()) {
+      error("Name Required", "Please enter the patient name");
+      return;
+    }
+
+    setIsSavingPatient(true);
+    try {
+      const res = await updateAppointmentPatient(editingAppointment.id, {
+        full_name: editPatientName,
+        address: editPatientAddress,
+        phone: editPatientPhone || undefined,
+      });
+
+      if (res.success && res.data) {
+        const updated = res.data;
+        setAppointments((prev) =>
+          prev.map((a) =>
+            a.id === editingAppointment.id && a.patient
+              ? {
+                  ...a,
+                  patient: {
+                    ...a.patient,
+                    full_name: updated.full_name,
+                    address: updated.address,
+                    phone: updated.phone,
+                  },
+                }
+              : a
+          )
+        );
+        success("Patient Corrected", "Patient details updated successfully.");
+        setIsEditPatientModalOpen(false);
+        setEditingAppointment(null);
+        router.refresh();
+      } else {
+        error("Update Failed", res.error || "Could not update patient details");
+      }
+    } catch {
+      error("Error", "An unexpected error occurred");
+    } finally {
+      setIsSavingPatient(false);
+    }
+  };
+
   const filteredList = React.useMemo(() => {
     const filtered = scopedAppointments.filter((a) => {
       if (filter === "all") return !isProcedureAppointment(a);
@@ -1040,13 +1113,13 @@ export function OperatorDashboardClient({
                 filteredList.map((app) => (
                   <tr
                     key={app.id}
-                    className={`hover:bg-[#F7F3EB]/50 transition-colors duration-150 ${
+                    className={`transition-colors duration-150 hover:bg-[#F7F3EB]/50 dark:hover:bg-[#23304A] ${
                       app.status === "in_consultation"
-                        ? "bg-[#FAF5FF]"
+                        ? "bg-[#FAF5FF] dark:bg-[#241A38]"
                         : app.status === "no_show"
-                        ? "bg-[#FEF2F2]/50"
+                        ? "bg-[#FEF2F2]/50 dark:bg-[#2A1A24]"
                         : app.appointment_type === "scheduled" && !app.token
-                        ? "bg-[#F0F9FF]/40"
+                        ? "bg-[#F0F9FF]/40 dark:bg-[#16263A]"
                         : ""
                     }`}
                   >
@@ -1137,6 +1210,17 @@ export function OperatorDashboardClient({
 
                     {/* Actions */}
                     <td className="px-6 py-4 text-center space-x-2">
+                      {/* Correct a wrongly-added patient */}
+                      <button
+                        type="button"
+                        onClick={() => openEditPatient(app)}
+                        className="px-3 py-1.5 rounded-xl bg-[#FAF7F2] hover:bg-[#F4EFE6] dark:bg-[#1A2234] dark:hover:bg-[#223048] text-[#8C6843] dark:text-[#E5C158] border border-[#D8C5AD] dark:border-[#2D3D54] text-xs font-bold transition inline-flex items-center gap-1 shadow-2xs whitespace-nowrap"
+                        title="Edit patient details to correct a mistake"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Edit
+                      </button>
+
                       {/* Call Booking not yet checked in -> Show Check-In & Give Token button */}
                       {!app.token && app.status !== "no_show" && app.status !== "completed" && (
                         <button
@@ -1230,6 +1314,93 @@ export function OperatorDashboardClient({
           </table>
         </div>
       </div>
+
+      {/* Modal: Correct Wrongly-Added Patient */}
+      <Modal
+        isOpen={isEditPatientModalOpen}
+        onClose={closeEditPatient}
+        hideDefaultHeader={true}
+        maxWidth="md"
+      >
+        <div className="p-5 sm:p-6 bg-[#FFFFFF] dark:bg-[#151D2A] rounded-2xl border-2 border-[#D8C5AD] dark:border-[#2D3D54] text-left max-w-md mx-auto shadow-xl relative">
+          <ModalCloseButton
+            onClick={closeEditPatient}
+            className="absolute right-3.5 top-3.5"
+          />
+
+          <div className="text-center border-b border-dashed border-[#D8C5AD] dark:border-[#2D3D54] pb-2.5">
+            <h5 className="font-serif font-black text-base tracking-wider text-[#1A120B] dark:text-[#F8FAFC] uppercase">
+              Edit Patient Details
+            </h5>
+            <p className="text-sm text-[#8C6843] dark:text-[#E5C158] font-bold mt-0.5">
+              Fix a wrong name, address or phone
+            </p>
+          </div>
+
+          <form onSubmit={handleSavePatientEdit}>
+            <div className="py-2.5 space-y-3.5 max-w-[350px] mx-auto w-full">
+              <div>
+                <label className="block text-sm sm:text-base font-bold text-[#8C6843] dark:text-[#E5C158] mb-1.5 ml-3">
+                  Patient Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Enter patient name"
+                  value={editPatientName}
+                  onChange={(e) => setEditPatientName(e.target.value)}
+                  className="w-full h-10 px-4 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#0B0F17] border-2 border-[#BCA58C] dark:border-[#2D3D54] text-[#1A120B] dark:text-[#F8FAFC] placeholder-soft focus:outline-none focus:border-[#8C6843] dark:focus:border-[#E5C158] focus:bg-[#FFFFFF] dark:focus:bg-[#0B0F17] focus:ring-2 focus:ring-[#8C6843]/20 text-sm sm:text-base font-semibold transition shadow-2xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm sm:text-base font-bold text-[#8C6843] dark:text-[#E5C158] mb-1.5 ml-3">
+                  Address
+                </label>
+                <input
+                  type="text"
+                  placeholder="Enter patient address (optional)"
+                  value={editPatientAddress}
+                  onChange={(e) => setEditPatientAddress(e.target.value)}
+                  className="w-full h-10 px-4 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#0B0F17] border-2 border-[#BCA58C] dark:border-[#2D3D54] text-[#1A120B] dark:text-[#F8FAFC] placeholder-soft focus:outline-none focus:border-[#8C6843] dark:focus:border-[#E5C158] focus:bg-[#FFFFFF] dark:focus:bg-[#0B0F17] focus:ring-2 focus:ring-[#8C6843]/20 text-sm sm:text-base font-semibold transition shadow-2xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm sm:text-base font-bold text-[#8C6843] dark:text-[#E5C158] mb-1.5 ml-3">
+                  Phone
+                </label>
+                <input
+                  type="tel"
+                  placeholder="Enter patient phone (optional)"
+                  value={editPatientPhone}
+                  onChange={(e) => setEditPatientPhone(e.target.value)}
+                  className="w-full h-10 px-4 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#0B0F17] border-2 border-[#BCA58C] dark:border-[#2D3D54] text-[#1A120B] dark:text-[#F8FAFC] placeholder-soft focus:outline-none focus:border-[#8C6843] dark:focus:border-[#E5C158] focus:bg-[#FFFFFF] dark:focus:bg-[#0B0F17] focus:ring-2 focus:ring-[#8C6843]/20 text-sm sm:text-base font-semibold transition shadow-2xs"
+                />
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3.5 border-t border-dashed border-[#D8C5AD] dark:border-[#2D3D54] flex items-center justify-center gap-5">
+              <button
+                type="button"
+                onClick={closeEditPatient}
+                disabled={isSavingPatient}
+                className="px-6 py-2.5 rounded-xl bg-[#F4EFE6] hover:bg-[#EAE1D3] dark:bg-[#1A2234] dark:hover:bg-[#223048] text-[#4A3522] dark:text-[#F8FAFC] text-xs font-bold transition border border-[#E9DFD1] dark:border-[#2D3D54] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingPatient}
+                className="px-7 py-2.5 rounded-xl bg-[#1E1915] hover:bg-[#382C22] text-[#FAF7F2] font-bold text-xs shadow-md transition flex items-center gap-2.5 disabled:opacity-50 border border-[#2B1E14]"
+              >
+                <Pencil className="w-4 h-4 text-[#D8C5AD]" />
+                {isSavingPatient ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </Modal>
 
       {/* Modal 1: Walk-In Quick Token Issue */}
       <Modal

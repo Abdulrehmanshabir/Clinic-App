@@ -1034,6 +1034,82 @@ export async function deleteNoShowAppointment(appointmentId: string) {
   return { success: true };
 }
 
+// Correct a wrongly-added patient: update the name/address/phone attached to an
+// appointment so the operator can fix a mistaken entry (e.g. wrong spelling).
+export async function updateAppointmentPatient(
+  appointmentId: string,
+  formData: { full_name: string; phone?: string; address?: string }
+) {
+  const fullName = formData.full_name?.trim();
+  if (!fullName || fullName.length < 2) {
+    return { success: false, error: "Patient name must be at least 2 characters" };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { success: false, error: "Unauthorized" };
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role, is_active")
+    .eq("id", user.id)
+    .single();
+
+  if (!profile || profile.is_active !== true) {
+    return { success: false, error: "Unauthorized" };
+  }
+
+  const { data: appointment, error: fetchError } = await supabase
+    .from("appointments")
+    .select("id, patient_id")
+    .eq("id", appointmentId)
+    .single();
+
+  if (fetchError || !appointment) {
+    return { success: false, error: fetchError?.message || "Appointment not found" };
+  }
+
+  const updates: Record<string, unknown> = { full_name: fullName };
+  const phone = formData.phone?.trim();
+  if (phone) updates.phone = phone;
+  if (formData.address !== undefined) {
+    updates.address = formData.address.trim() || null;
+  }
+
+  const { data: patient, error: updateError } = await supabase
+    .from("patients")
+    .update(updates)
+    .eq("id", appointment.patient_id)
+    .select("id, full_name, phone, address")
+    .single();
+
+  if (updateError) return { success: false, error: updateError.message };
+
+  await logAudit(
+    "CORRECT_PATIENT_DETAILS",
+    "patients",
+    appointment.patient_id,
+    {
+      appointment_id: appointmentId,
+      full_name: fullName,
+    },
+    { supabase, userId: user.id, userEmail: user.email ?? null }
+  );
+
+  revalidatePath("/doctor");
+  revalidatePath("/operator");
+  revalidatePath("/queue");
+  revalidatePath("/appointments");
+  revalidatePath("/patients");
+  revalidatePath("/procedures");
+  revalidatePath("/history");
+
+  return { success: true, data: patient };
+}
+
 // -----------------------------------------------------------------------------
 // 3. CONSULTATION ACTIONS (DOCTOR ONLY)
 // -----------------------------------------------------------------------------
