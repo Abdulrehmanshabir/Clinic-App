@@ -1113,11 +1113,15 @@ export function OperatorDashboardClient({
                 filteredList.map((app) => (
                   <tr
                     key={app.id}
-                    className={`transition-colors duration-150 hover:bg-[#F7F3EB]/50 dark:hover:bg-[#23304A] ${
+                    className={`transition-colors duration-150 ${
+                      app.status === "no_show"
+                        ? ""
+                        : "hover:bg-[#F7F3EB]/50 dark:hover:bg-[#23304A]"
+                    } ${
                       app.status === "in_consultation"
                         ? "bg-[#FAF5FF] dark:bg-[#241A38]"
                         : app.status === "no_show"
-                        ? "bg-[#FEF2F2]/50 dark:bg-[#2A1A24]"
+                        ? ""
                         : app.appointment_type === "scheduled" && !app.token
                         ? "bg-[#F0F9FF]/40 dark:bg-[#16263A]"
                         : ""
