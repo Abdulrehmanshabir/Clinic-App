@@ -1371,18 +1371,21 @@ export function OperatorDashboardClient({
                   <label className="block text-sm sm:text-base font-bold text-[#8C6843] dark:text-[#E5C158] mb-1.5 ml-3">
                     Procedure
                   </label>
-                  <select
-                    value={editServiceId}
-                    onChange={(e) => setEditServiceId(e.target.value)}
-                    className="w-full h-10 px-3 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#0B0F17] border-2 border-[#BCA58C] dark:border-[#2D3D54] text-[#1A120B] dark:text-[#F8FAFC] focus:outline-none focus:border-[#8C6843] dark:focus:border-[#E5C158] focus:bg-[#FFFFFF] dark:focus:bg-[#0B0F17] focus:ring-2 focus:ring-[#8C6843]/20 text-sm sm:text-base font-semibold transition shadow-2xs cursor-pointer"
-                  >
-                    <option value="">Select procedure</option>
-                    {canonicalServices.map((svc) => (
-                      <option key={svc.id} value={svc.id}>
-                        {svc.name}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative">
+                    <select
+                      value={editServiceId}
+                      onChange={(e) => setEditServiceId(e.target.value)}
+                      className="w-full h-10 pl-4 pr-10 py-2 rounded-xl bg-[#FFFFFF] border-2 border-[#BCA58C] dark:border-[#2D3E58] text-[#1A120B] dark:text-[#FAF7F2] focus:outline-none focus:border-[#8C6843] dark:focus:border-[#E5C158] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#8C6843]/20 text-sm sm:text-base font-semibold transition shadow-2xs appearance-none cursor-pointer"
+                    >
+                      <option value="">Select procedure</option>
+                      {canonicalServices.map((svc) => (
+                        <option key={svc.id} value={svc.id}>
+                          {svc.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[#8C6843] dark:text-[#E5C158] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
               )}
 
