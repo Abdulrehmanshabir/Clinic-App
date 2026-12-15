@@ -1038,7 +1038,12 @@ export async function deleteNoShowAppointment(appointmentId: string) {
 // appointment so the operator can fix a mistaken entry (e.g. wrong spelling).
 export async function updateAppointmentPatient(
   appointmentId: string,
-  formData: { full_name: string; phone?: string; address?: string }
+  formData: {
+    full_name: string;
+    phone?: string;
+    address?: string;
+    service_id?: string | null;
+  }
 ) {
   const fullName = formData.full_name?.trim();
   if (!fullName || fullName.length < 2) {
@@ -1088,6 +1093,16 @@ export async function updateAppointmentPatient(
 
   if (updateError) return { success: false, error: updateError.message };
 
+  // Correct the selected procedure/service on the appointment when provided.
+  if (formData.service_id !== undefined) {
+    const { error: serviceError } = await supabase
+      .from("appointments")
+      .update({ service_id: formData.service_id || null })
+      .eq("id", appointmentId);
+
+    if (serviceError) return { success: false, error: serviceError.message };
+  }
+
   await logAudit(
     "CORRECT_PATIENT_DETAILS",
     "patients",
@@ -1095,6 +1110,7 @@ export async function updateAppointmentPatient(
     {
       appointment_id: appointmentId,
       full_name: fullName,
+      service_id: formData.service_id,
     },
     { supabase, userId: user.id, userEmail: user.email ?? null }
   );

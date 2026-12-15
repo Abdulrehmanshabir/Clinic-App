@@ -77,6 +77,7 @@ export function OperatorDashboardClient({
   const [editPatientName, setEditPatientName] = useState("");
   const [editPatientAddress, setEditPatientAddress] = useState("");
   const [editPatientPhone, setEditPatientPhone] = useState("");
+  const [editServiceId, setEditServiceId] = useState("");
   const [isSavingPatient, setIsSavingPatient] = useState(false);
   const [filter, setFilter] = useState<string>("all");
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
@@ -735,6 +736,7 @@ export function OperatorDashboardClient({
     const phone = app.patient?.phone || "";
     // Hide auto-generated placeholder phone numbers so the operator can type the real one
     setEditPatientPhone(phone.startsWith("+92-") ? "" : phone);
+    setEditServiceId(app.service_id || app.service?.id || "");
     setIsEditPatientModalOpen(true);
   };
 
@@ -755,19 +757,26 @@ export function OperatorDashboardClient({
 
     setIsSavingPatient(true);
     try {
+      const isProcedure = isProcedureAppointment(editingAppointment);
       const res = await updateAppointmentPatient(editingAppointment.id, {
         full_name: editPatientName,
         address: editPatientAddress,
         phone: editPatientPhone || undefined,
+        service_id: isProcedure ? editServiceId || null : undefined,
       });
 
       if (res.success && res.data) {
         const updated = res.data;
+        const selectedService = isProcedure
+          ? canonicalServices.find((s) => s.id === editServiceId)
+          : undefined;
         setAppointments((prev) =>
           prev.map((a) =>
             a.id === editingAppointment.id && a.patient
               ? {
                   ...a,
+                  service_id: isProcedure ? editServiceId || null : a.service_id,
+                  service: isProcedure ? selectedService : a.service,
                   patient: {
                     ...a.patient,
                     full_name: updated.full_name,
@@ -1356,6 +1365,26 @@ export function OperatorDashboardClient({
                   className="w-full h-10 px-4 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#0B0F17] border-2 border-[#BCA58C] dark:border-[#2D3D54] text-[#1A120B] dark:text-[#F8FAFC] placeholder-soft focus:outline-none focus:border-[#8C6843] dark:focus:border-[#E5C158] focus:bg-[#FFFFFF] dark:focus:bg-[#0B0F17] focus:ring-2 focus:ring-[#8C6843]/20 text-sm sm:text-base font-semibold transition shadow-2xs"
                 />
               </div>
+
+              {editingAppointment && isProcedureAppointment(editingAppointment) && (
+                <div>
+                  <label className="block text-sm sm:text-base font-bold text-[#8C6843] dark:text-[#E5C158] mb-1.5 ml-3">
+                    Procedure
+                  </label>
+                  <select
+                    value={editServiceId}
+                    onChange={(e) => setEditServiceId(e.target.value)}
+                    className="w-full h-10 px-3 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#0B0F17] border-2 border-[#BCA58C] dark:border-[#2D3D54] text-[#1A120B] dark:text-[#F8FAFC] focus:outline-none focus:border-[#8C6843] dark:focus:border-[#E5C158] focus:bg-[#FFFFFF] dark:focus:bg-[#0B0F17] focus:ring-2 focus:ring-[#8C6843]/20 text-sm sm:text-base font-semibold transition shadow-2xs cursor-pointer"
+                  >
+                    <option value="">Select procedure</option>
+                    {canonicalServices.map((svc) => (
+                      <option key={svc.id} value={svc.id}>
+                        {svc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="block text-sm sm:text-base font-bold text-[#8C6843] dark:text-[#E5C158] mb-1.5 ml-3">
